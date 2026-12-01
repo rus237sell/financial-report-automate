@@ -508,6 +508,92 @@ class DebtRatioTests(unittest.TestCase):
         self.assertTrue(any("Debt ratio is 25.0%" in b for b in bullets))
 
 
+class BalanceGapTests(unittest.TestCase):
+    def totals_bg(self, **over):
+        # Assets 600 (CA 240 + PP&E 300 + other noncurrent 60);
+        # liabilities 150 (AP 30 + CPLTD 120); NI 490, so equity is
+        # 100 + 50 + 490 = 640 and L+E = 790 -- gap = 600 - 790 = -190.
+        base = {
+            "Revenue": 1200.0,
+            "Cost of Goods Sold": 600.0,
+            "Salaries & Wages": 100.0,
+            "Interest Expense": 10.0,
+            "Cash & Cash Equivalents": 120.0,
+            "Accounts Receivable": 60.0,
+            "Inventory": 60.0,
+            "Accounts Payable": 30.0,
+            "Current Portion of Long-Term Debt": 120.0,
+            "Property & Equipment, net": 300.0,
+            "Other Noncurrent Assets": 60.0,
+            "Common Stock": 100.0,
+            "Retained Earnings, Beginning": 50.0,
+        }
+        base.update(over)
+        return base
+
+    def balanced(self, **over):
+        # LTD 200 -> liabilities 350; common -300 + retained 60 + NI
+        # 490 = equity 250; L+E = 600 = assets, gap 0.
+        return self.totals_bg(**{"Long-Term Debt": 200.0,
+                                 "Common Stock": -300.0,
+                                 "Retained Earnings, Beginning": 60.0,
+                                 **over})
+
+    def test_hand_math(self):
+        k = kpis(self.totals_bg())
+        self.assertAlmostEqual(k["_balance_gap"], -190.0)
+        self.assertAlmostEqual(k["_balance_gap_pct"], -190.0 / 600.0)
+
+    def test_balanced_sheet_gap_is_zero(self):
+        k = kpis(self.balanced())
+        self.assertAlmostEqual(k["_balance_gap"], 0.0)
+        self.assertAlmostEqual(k["_balance_gap_pct"], 0.0)
+        # And on a balanced sheet the ratio identities hold exactly.
+        self.assertAlmostEqual(k["Debt Ratio"] + k["Equity Ratio"], 1.0)
+
+    def test_no_assets_gap_pct_is_none(self):
+        t = self.totals_bg(**{
+            "Cash & Cash Equivalents": 0.0, "Accounts Receivable": 0.0,
+            "Inventory": 0.0, "Property & Equipment, net": 0.0,
+            "Other Noncurrent Assets": 0.0})
+        self.assertIsNone(kpis(t)["_balance_gap_pct"])
+
+    def test_red_flag_high_above_5_pct(self):
+        t = self.totals_bg()
+        k = kpis(t)
+        bg = [(s, m) for s, m in red_flags(t, None, k, None)
+              if "Balance sheet out of balance" in m]
+        self.assertEqual(len(bg), 1)
+        self.assertEqual(bg[0][0], "high")
+
+    def test_red_flag_medium_between_half_and_5_pct(self):
+        # Balanced sheet plus LTD 18 -> gap -18, -3.0% of assets.
+        t = self.balanced(**{"Long-Term Debt": 218.0})
+        k = kpis(t)
+        self.assertAlmostEqual(k["_balance_gap_pct"], -0.03)
+        bg = [(s, m) for s, m in red_flags(t, None, k, None)
+              if "Balance sheet out of balance" in m]
+        self.assertEqual(len(bg), 1)
+        self.assertEqual(bg[0][0], "medium")
+
+    def test_no_flag_when_balanced(self):
+        t = self.balanced()
+        k = kpis(t)
+        msgs = [m for _s, m in red_flags(t, None, k, None)]
+        self.assertFalse(any("Balance sheet out of balance" in m
+                             for m in msgs))
+
+    def test_narrative_balanced(self):
+        t = self.balanced()
+        bullets = narrative_bullets(t, None, kpis(t), None)
+        self.assertTrue(any("Balance sheet balances" in b for b in bullets))
+
+    def test_narrative_out_of_balance(self):
+        t = self.totals_bg()
+        bullets = narrative_bullets(t, None, kpis(t), None)
+        self.assertTrue(any("out of balance by $190" in b for b in bullets))
+
+
 class ExistingKpiRegressionTests(unittest.TestCase):
     def test_quick_ratio_and_ccc_unchanged(self):
         k = kpis(totals())

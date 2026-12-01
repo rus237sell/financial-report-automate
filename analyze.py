@@ -145,6 +145,13 @@ def kpis(totals: dict) -> dict[str, float | None]:
         # solvency KPIs; off a balanced sheet the gap vs 1 - equity
         # ratio is itself a check. None when there are no assets.
         "Debt Ratio": (tl / ta) if ta else None,
+        # Balance gap: total assets minus (total liabilities + equity).
+        # Zero on a balanced sheet; the equity/debt ratio identities
+        # above silently assume that, so the gap is surfaced on its
+        # own -- a non-zero gap means an unmapped or mis-signed line,
+        # not a solvency signal. _balance_gap_pct is None with no assets.
+        "_balance_gap": ta - (tl + eq),
+        "_balance_gap_pct": ((ta - (tl + eq)) / ta) if ta else None,
         "_revenue": rev, "_net_income": ni, "_opex": opex, "_cash": cash,
         "_total_assets": ta, "_equity": eq, "_total_liabilities": tl,
         "_ar": ar, "_inventory": inv, "_ap": ap, "_cogs": cogs,
@@ -258,6 +265,17 @@ def red_flags(cur: dict, prior: dict | None,
         flags.append(("high" if at < 0.25 else "medium",
                       f"Asset turnover {at:.2f}x -- assets are "
                       "generating little revenue this period."))
+    gap = cur_k.get("_balance_gap")
+    gap_pct = cur_k.get("_balance_gap_pct")
+    if gap is not None and gap_pct is not None:
+        # Tolerance covers rounding only: $1 and 0.5% of assets.
+        if abs(gap) > 1.0 and abs(gap_pct) > 0.005:
+            flags.append(("high" if abs(gap_pct) > 0.05 else "medium",
+                          f"Balance sheet out of balance by "
+                          f"{_fmt_money(abs(gap))} ({abs(gap_pct):.1%} of "
+                          "total assets) -- check for unmapped or "
+                          "mis-signed accounts before trusting the "
+                          "solvency ratios."))
     dso = cur_k.get("Days Sales Outstanding")
     if dso is not None and dso > 45:
         sev = "medium" if dso <= 60 else "high"
@@ -438,6 +456,20 @@ def narrative_bullets(cur: dict, prior: dict | None,
             f"Debt ratio is {dr:.1%} -- creditors fund {dr:.1%} of total "
             "assets, equity funds the rest."
         )
+    gap = cur_k.get("_balance_gap")
+    gap_pct = cur_k.get("_balance_gap_pct")
+    if gap is not None and gap_pct is not None:
+        if abs(gap) <= 1.0 or abs(gap_pct) <= 0.005:
+            bullets.append(
+                "Balance sheet balances -- assets equal liabilities "
+                "plus equity."
+            )
+        else:
+            bullets.append(
+                f"Balance sheet is out of balance by "
+                f"{_fmt_money(abs(gap))} ({abs(gap_pct):.1%} of total "
+                "assets) -- assets do not equal liabilities plus equity."
+            )
     dso = cur_k.get("Days Sales Outstanding")
     if dso is not None:
         bullets.append(

@@ -80,6 +80,15 @@ analysis.
   equity ratio = 1 and debt ratio = debt-to-equity / (1 +
   debt-to-equity), so it cross-checks both solvency KPIs
   (`test_analyze.py`, 48 tests).
+- **v11** — Balance-sheet integrity in the analyzer: `kpis()` now
+  returns the balance gap (total assets − liabilities − equity) and
+  its share of assets, with a red flag when it exceeds $1 and 0.5%
+  of assets (high above 5%) and a narrative bullet either way, plus
+  SQL parity in `analysis_queries.sql` (query 3 columns and a
+  red-flag query) and `db.py` (`kpi_inputs`). The solvency identities
+  silently assumed a balanced sheet; now an unmapped or mis-signed
+  line surfaces instead of distorting them (`test_analyze.py`,
+  56 tests). Sample data balances to $0.
 
 **Short results** (fictional "Acme Foods Co." sample data): net income
 $123,800 on $849,500 revenue (14.6% margin); beat budget by 9.6%; dashboard
@@ -100,7 +109,8 @@ $686,500 of assets — it checks against the DuPont identity: 14.6%
 net margin x 1.24x = 18.0% return on assets); debt ratio 56.7%
 ($389,000 of liabilities on $686,500 of assets — it checks against
 the equity ratio: 56.7% + 43.3% = 100%, and against debt-to-equity:
-1.31 / (1 + 1.31) = 56.7%); SCF reconciles to
+1.31 / (1 + 1.31) = 56.7%); balance gap $0 (assets equal liabilities
+plus equity, checked in the analyzer and in SQL); SCF reconciles to
 the penny.
 
 ![KPI Dashboard](docs/dashboard.png)

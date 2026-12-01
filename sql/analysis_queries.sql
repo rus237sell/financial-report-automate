@@ -153,7 +153,21 @@ SELECT
             + COALESCE(other_noncurrent_assets, 0) = 0 THEN NULL
        ELSE total_liab
             / (current_assets + ppe_net + other_noncurrent_assets)
-  END AS debt_ratio
+  END AS debt_ratio,
+  -- Balance gap: total assets - (total liabilities + equity). Zero
+  -- on a balanced sheet; the equity/debt ratio identities above
+  -- assume that, so a non-zero gap flags an unmapped or mis-signed
+  -- line rather than a solvency signal.
+  (current_assets + ppe_net + other_noncurrent_assets)
+    - (total_liab + common_stock + retained_begin
+       + (revenue - cogs - opex + other_net)) AS balance_gap,
+  CASE WHEN COALESCE(current_assets, 0) + COALESCE(ppe_net, 0)
+            + COALESCE(other_noncurrent_assets, 0) = 0 THEN NULL
+       ELSE ((current_assets + ppe_net + other_noncurrent_assets)
+             - (total_liab + common_stock + retained_begin
+                + (revenue - cogs - opex + other_net)))
+            / (current_assets + ppe_net + other_noncurrent_assets)
+  END AS balance_gap_pct
 FROM t;
 
 -- 4. Top movers vs prior (the story behind the variance) -----------------
@@ -215,6 +229,36 @@ FROM (SELECT
                WHERE period='December 2025' AND line='Revenue') prior
         ) AS rev_growth)
 WHERE ar_growth - rev_growth > 0.05;
+
+-- Balance sheet out of balance (> $1 and > 0.5% of total assets)
+WITH s AS (
+  SELECT
+    SUM(CASE WHEN line IN ('Cash & Cash Equivalents','Accounts Receivable',
+          'Inventory','Prepaid Expenses','Other Current Assets',
+          'Property & Equipment, net','Other Noncurrent Assets')
+          THEN total ELSE 0 END) AS total_assets,
+    SUM(CASE WHEN line IN ('Accounts Payable','Accrued Expenses',
+          'Deferred Revenue','Current Portion of Long-Term Debt',
+          'Other Current Liabilities','Long-Term Debt',
+          'Other Noncurrent Liabilities','Common Stock',
+          'Retained Earnings, Beginning') THEN total ELSE 0 END)
+    + (SUM(CASE WHEN line='Revenue' THEN total ELSE 0 END)
+       - SUM(CASE WHEN line='Cost of Goods Sold' THEN total ELSE 0 END)
+       - SUM(CASE WHEN line IN ('Salaries & Wages','Payroll Taxes & Benefits',
+             'Rent & Facilities','Professional Fees','Sales & Marketing',
+             'Depreciation & Amortization','Interest Expense',
+             'Other Operating Expenses') THEN total ELSE 0 END)
+       + SUM(CASE WHEN line='Other Income (Expense), net'
+               THEN total ELSE 0 END)) AS liab_plus_equity
+  FROM v_line_totals WHERE period='January 2026' AND kind='actual'
+)
+SELECT 'balance sheet out of balance' AS flag,
+       total_assets - liab_plus_equity AS balance_gap,
+       (total_assets - liab_plus_equity) / total_assets AS balance_gap_pct
+FROM s
+WHERE total_assets != 0
+  AND ABS(total_assets - liab_plus_equity) > 1
+  AND ABS((total_assets - liab_plus_equity) / total_assets) > 0.005;
 
 -- 6. Budget vs actual -----------------------------------------------------
 SELECT cur.line                            AS line,
