@@ -76,6 +76,12 @@ SELECT
   CASE WHEN COALESCE(current_liab, 0) = 0 THEN NULL
        ELSE (cash + ar) / current_liab
   END AS quick_ratio,
+  -- Cash ratio: cash alone / current liabilities -- the strictest
+  -- liquidity test. Must satisfy cash_ratio = quick_ratio - ar /
+  -- current_liab, so it cross-checks the quick ratio.
+  CASE WHEN COALESCE(current_liab, 0) = 0 THEN NULL
+       ELSE cash / current_liab
+  END AS cash_ratio,
   total_liab / (common_stock + retained_begin
                 + (revenue - cogs - opex + other_net)) AS debt_to_equity,
   -- EBIT = operating margin line + interest (interest sits inside opex)

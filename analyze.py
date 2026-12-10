@@ -48,7 +48,7 @@ def variance_rows(cur: dict, prior: dict | None,
 
 
 def kpis(totals: dict) -> dict[str, float | None]:
-    """The seventeen dashboard KPIs from statement-line totals."""
+    """The eighteen dashboard KPIs from statement-line totals."""
     rev = totals.get("Revenue", 0) or 0
     gp = totals.get("Revenue", 0) - totals.get("Cost of Goods Sold", 0)
     opex = sum(totals.get(l, 0) for l in [
@@ -104,6 +104,14 @@ def kpis(totals: dict) -> dict[str, float | None]:
         # receivables) against current liabilities -- no inventory or
         # prepaids, which cannot be sold or recovered on short notice.
         "Quick Ratio": ((cash + ar) / cl) if cl else None,
+        # Cash ratio: cash alone against current liabilities -- the
+        # strictest liquidity test, one notch below the quick ratio
+        # (which also counts receivables). By construction it must
+        # satisfy cash ratio = quick ratio - AR / CL, so it
+        # cross-checks the quick ratio, and cash ratio x CL must
+        # return the cash balance itself. None when there are no
+        # current liabilities to cover.
+        "Cash Ratio": (cash / cl) if cl else None,
         # Debt service coverage: EBIT against the period's debt service --
         # interest plus scheduled principal. The current portion of LTD is
         # the principal due over the next 12 months, so one month of it is
@@ -229,6 +237,11 @@ def red_flags(cur: dict, prior: dict | None,
         flags.append(("high" if qr < 0.5 else "medium",
                       f"Quick ratio {qr:.2f} -- cash and receivables alone "
                       "do not cover current liabilities."))
+    cashr = cur_k.get("Cash Ratio")
+    if cashr is not None and cashr < 0.20:
+        flags.append(("high" if cashr < 0.10 else "medium",
+                      f"Cash ratio {cashr:.2f} -- cash alone covers "
+                      "only a small share of current liabilities."))
     if dte is not None and dte > 1.5:
         flags.append(("medium", f"Debt-to-equity {dte:.2f} -- leverage is elevated."))
     ic = cur_k.get("Interest Coverage")
@@ -419,6 +432,13 @@ def narrative_bullets(cur: dict, prior: dict | None,
             f"Quick ratio is {qr:.2f} -- cash and receivables "
             f"{'cover' if qr >= 1 else 'do not cover'} current liabilities "
             "without selling inventory."
+        )
+    cashr = cur_k.get("Cash Ratio")
+    if cashr is not None:
+        bullets.append(
+            f"Cash ratio is {cashr:.2f} -- cash alone covers "
+            f"{cashr:.1%} of current liabilities, before collecting "
+            "any receivables."
         )
     dscr = cur_k.get("Debt Service Coverage")
     if dscr is not None:

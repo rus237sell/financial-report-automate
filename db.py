@@ -238,7 +238,8 @@ def kpi_inputs(conn: sqlite3.Connection, period_label: str) -> dict:
     The same row also yields balance_gap: total_assets - (total
     liabilities + equity), zero on a balanced sheet, and
     balance_gap_pct: balance_gap / total_assets, or None when
-    total_assets is 0.
+    total_assets is 0. The same row also yields cash_ratio: cash /
+    current liabilities, or None when current liabilities is 0.
     """
     row = conn.execute(KPI_SQL, {"period": period_label}).fetchone()
     if not row:
@@ -266,4 +267,6 @@ def kpi_inputs(conn: sqlite3.Connection, period_label: str) -> dict:
                           - ((out.get("total_liab") or 0) + out["equity"]))
     out["balance_gap_pct"] = (out["balance_gap"] / out["total_assets"]
                               if out["total_assets"] else None)
+    out["cash_ratio"] = ((out.get("cash") or 0) / out["current_liab"]
+                         if out.get("current_liab") else None)
     return out

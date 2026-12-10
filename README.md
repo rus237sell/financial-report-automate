@@ -89,14 +89,25 @@ analysis.
   silently assumed a balanced sheet; now an unmapped or mis-signed
   line surfaces instead of distorting them (`test_analyze.py`,
   56 tests). Sample data balances to $0.
+- **v12** — Cash Ratio as 18th dashboard KPI (cash / current
+  liabilities — the strictest liquidity test, one notch below the
+  quick ratio, which also counts receivables), with red-flag rules
+  below 0.20 (high below 0.10), a narrative bullet, and SQL parity
+  in both `analysis_queries.sql` and `db.py` (`kpi_inputs` now also
+  returns the ratio). It must satisfy cash ratio = quick ratio −
+  AR / current liabilities, so it cross-checks the quick ratio, and
+  cash ratio x current liabilities must return the cash balance
+  itself (`test_analyze.py`, 64 tests).
 
 **Short results** (fictional "Acme Foods Co." sample data): net income
 $123,800 on $849,500 revenue (14.6% margin); beat budget by 9.6%; dashboard
-grades B/A/B/C/A/C/A/A/A/A/A/A/B/A/A/A/B on default bands; interest coverage 12.1x; cash
+grades B/A/B/C/A/C/A/A/A/A/A/A/B/A/A/A/B/A on default bands; interest coverage 12.1x; cash
 runway 7.1 months; days sales outstanding 7 days; cash conversion cycle
 9 days (7 to collect + 9 of inventory − 7 to pay suppliers); quick ratio
 1.82 (cash + receivables cover current liabilities without selling
-inventory); debt service coverage 9.56x (earnings cover interest plus
+inventory); cash ratio 0.86 ($167,300 of cash against $194,400 of
+current liabilities — it checks against the quick ratio: 1.82 minus
+the 0.96 receivables share of current liabilities = 0.86); debt service coverage 9.56x (earnings cover interest plus
 scheduled principal 9.6 times over); equity ratio 43.3% ($297,500 of
 equity on $686,500 of assets — creditors fund the other 56.7%, and it
 checks against debt-to-equity: 1 / (1 + 1.31) = 43.3%); return on
@@ -158,5 +169,5 @@ days sales outstanding A ≤ 45 days · cash conversion cycle A ≤ 30 days ·
 quick ratio A ≥ 1.0 · debt service coverage A ≥ 1.50x ·
 equity ratio A ≥ 50% · return on assets A ≥ 10% ·
 return on equity A ≥ 15% · asset turnover A ≥ 1.00x ·
-debt ratio A ≤ 50%.
+debt ratio A ≤ 50% · cash ratio A ≥ 0.50.
 Change any band and the Dashboard re-scores live.

@@ -508,6 +508,82 @@ class DebtRatioTests(unittest.TestCase):
         self.assertTrue(any("Debt ratio is 25.0%" in b for b in bullets))
 
 
+class CashRatioTests(unittest.TestCase):
+    def totals_cr(self, **over):
+        # Same balance sheet as the debt-ratio tests: cash 120, AR 60;
+        # current liabilities AP 30 + CPLTD 120 = 150.
+        base = {
+            "Revenue": 1200.0,
+            "Cost of Goods Sold": 600.0,
+            "Salaries & Wages": 100.0,
+            "Interest Expense": 10.0,
+            "Cash & Cash Equivalents": 120.0,
+            "Accounts Receivable": 60.0,
+            "Inventory": 60.0,
+            "Accounts Payable": 30.0,
+            "Current Portion of Long-Term Debt": 120.0,
+            "Property & Equipment, net": 300.0,
+            "Other Noncurrent Assets": 60.0,
+            "Common Stock": 100.0,
+            "Retained Earnings, Beginning": 50.0,
+        }
+        base.update(over)
+        return base
+
+    def test_hand_math(self):
+        k = kpis(self.totals_cr())
+        self.assertAlmostEqual(k["Cash Ratio"], 120.0 / 150.0)
+
+    def test_no_current_liabilities_is_none(self):
+        t = self.totals_cr(**{"Accounts Payable": 0.0,
+                              "Current Portion of Long-Term Debt": 0.0})
+        self.assertIsNone(kpis(t)["Cash Ratio"])
+
+    def test_quick_ratio_identity(self):
+        # Cash ratio must equal quick ratio - AR / CL: the quick ratio
+        # counts cash + receivables, the cash ratio cash alone.
+        k = kpis(self.totals_cr())
+        self.assertAlmostEqual(k["Cash Ratio"],
+                               k["Quick Ratio"] - 60.0 / 150.0)
+
+    def test_cash_recovery_identity(self):
+        # Cash ratio x current liabilities must return the cash balance.
+        k = kpis(self.totals_cr())
+        self.assertAlmostEqual(k["Cash Ratio"] * 150.0, 120.0)
+
+    def test_red_flag_medium_between_10_and_20_pct(self):
+        # Cash 22.5 / CL 150 = 0.15.
+        t = self.totals_cr(**{"Cash & Cash Equivalents": 22.5})
+        k = kpis(t)
+        self.assertAlmostEqual(k["Cash Ratio"], 0.15)
+        cr_flags = [(s, m) for s, m in red_flags(t, None, k, None)
+                    if "Cash ratio" in m]
+        self.assertEqual(len(cr_flags), 1)
+        self.assertEqual(cr_flags[0][0], "medium")
+
+    def test_red_flag_high_below_10_pct(self):
+        # Cash 12 / CL 150 = 0.08.
+        t = self.totals_cr(**{"Cash & Cash Equivalents": 12.0})
+        k = kpis(t)
+        self.assertAlmostEqual(k["Cash Ratio"], 0.08)
+        cr_flags = [(s, m) for s, m in red_flags(t, None, k, None)
+                    if "Cash ratio" in m]
+        self.assertEqual(len(cr_flags), 1)
+        self.assertEqual(cr_flags[0][0], "high")
+
+    def test_no_flag_at_or_above_20_pct(self):
+        t = self.totals_cr()
+        k = kpis(t)
+        msgs = [m for _s, m in red_flags(t, None, k, None)]
+        self.assertFalse(any("Cash ratio" in m for m in msgs))
+
+    def test_narrative_bullet(self):
+        t = self.totals_cr()
+        k = kpis(t)
+        bullets = narrative_bullets(t, None, k, None)
+        self.assertTrue(any("Cash ratio is 0.80" in b for b in bullets))
+
+
 class BalanceGapTests(unittest.TestCase):
     def totals_bg(self, **over):
         # Assets 600 (CA 240 + PP&E 300 + other noncurrent 60);
